@@ -1,0 +1,6 @@
+{
+  "name": "Nordkods",
+  "description": "Mājaslapu izstrāde no €390, interneta veikali no €1 290 un biznesa procesu automatizācijas sistēmas ar interaktīvu cenu kalkulatoru un projekta pieteikuma anketu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
