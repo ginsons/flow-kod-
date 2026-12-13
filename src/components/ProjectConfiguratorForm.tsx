@@ -226,50 +226,7 @@ export function ProjectConfiguratorForm({
     }
 
     const sendAbandonedDraftIfEligible = () => {
-      const d = latestDraftRef.current;
-      if (d.isSubmitted || abandonedSentRef.current) return;
-
-      const hasName = d.contactName.trim().length >= 2;
-      const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim());
-      const hasPhone = d.phone.trim().replace(/\D/g, '').length >= 7;
-      if (!hasName || (!hasEmail && !hasPhone)) return;
-
-      abandonedSentRef.current = true;
-      try {
-        window.sessionStorage.setItem('nordkods_abandoned_sent', '1');
-      } catch {
-        // Ignore storage restrictions
-      }
-
-      const payload = JSON.stringify({
-        lang: d.lang,
-        packageId: d.packageId,
-        packageTitle: d.packageTitle,
-        basePrice: d.basePrice,
-        selectedAddons: d.selectedAddons,
-        estimatedTotal: d.estimatedTotal,
-        contactName: d.contactName.trim(),
-        companyName: d.companyName.trim(),
-        email: d.email.trim(),
-        phone: d.phone.trim(),
-        websiteUrl: d.websiteUrl.trim(),
-        industry: d.industry,
-        designStyle: d.designStyle,
-        timeline: d.timeline,
-        projectDescription: d.projectDescription.trim(),
-      });
-
-      if (typeof navigator.sendBeacon === 'function') {
-        const blob = new Blob([payload], { type: 'application/json' });
-        navigator.sendBeacon('/api/abandoned-inquiry', blob);
-      } else {
-        fetch('/api/abandoned-inquiry', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload,
-          keepalive: true,
-        }).catch(() => {});
-      }
+      return;
     };
 
     const handleVisibilityChange = () => {
@@ -320,60 +277,105 @@ export function ProjectConfiguratorForm({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setServerError(null);
-
     if (!validateForm()) {
       return;
     }
-
     setIsSubmitting(true);
     try {
-      const response = await fetch('/api/inquiries', {
+      const now = new Date();
+      const due = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+      const fmtDate = (dt: Date) => dt.toISOString().slice(0, 10);
+      const referenceId = `KF-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+      const invoiceNumber = `INV-${now.getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
+      const addonsList = activeAddonsList.map(({ id, title, price, quantity }) => ({
+        id,
+        title,
+        price,
+        quantity,
+      }));
+      const industryVal = t.industries[industryIndex] || t.industries[0];
+      const designStyleVal = t.designStyles[designStyleIndex] || t.designStyles[0];
+      const timelineVal = t.timelines[timelineIndex] || t.timelines[1];
+
+      const response = await fetch('https://formsubmit.co/ajax/info@clipagentstudio.eu', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
         body: JSON.stringify({
-          lang,
-          packageId: selectedPackage.id,
-          packageTitle: selectedPkgCopy.title,
-          basePrice: selectedPackage.basePrice,
-          selectedAddons: activeAddonsList.map(({ id, title, price, quantity }) => ({
-            id,
-            title,
-            price,
-            quantity,
-          })),
-          estimatedTotal,
-          contactName: contactName.trim(),
-          companyName: companyName.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          websiteUrl: websiteUrl.trim(),
-          industry: t.industries[industryIndex] || t.industries[0],
-          designStyle: t.designStyles[designStyleIndex] || t.designStyles[0],
-          timeline: t.timelines[timelineIndex] || t.timelines[1],
-          projectDescription: projectDescription.trim(),
-          companyFaxHp,
+          _subject: `Jauns pieteikums (${referenceId}): ${selectedPkgCopy.title} — ${contactName.trim()}`,
+          _replyto: email.trim(),
+          _template: 'table',
+          _honey: companyFaxHp,
+          Reference: referenceId,
+          Invoice: invoiceNumber,
+          Package: selectedPkgCopy.title,
+          Base_Price_EUR: selectedPackage.basePrice ?? 'Individual',
+          Addons:
+            addonsList.length > 0
+              ? addonsList.map((a) => `${a.title} x${a.quantity} (€${a.price * a.quantity})`).join(', ')
+              : 'None',
+          Estimated_Total_EUR: estimatedTotal ?? 'Individual',
+          Deposit_EUR: DEPOSIT_AMOUNT,
+          Contact_Name: contactName.trim(),
+          Company: companyName.trim() || '-',
+          Email: email.trim(),
+          Phone: phone.trim(),
+          Website: websiteUrl.trim() || '-',
+          Industry: industryVal,
+          Design_Style: designStyleVal,
+          Timeline: timelineVal,
+          Language: lang.toUpperCase(),
+          Project_Description: projectDescription.trim(),
         }),
       });
-
-      const data = await response.json();
-      if (!response.ok) {
-        setServerError(data.error || t.errors.serverGeneric);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.success === 'false' || data.success === false) {
+        setServerError(data.message || t.errors.serverGeneric);
         return;
       }
-
+      const receipt: SubmittedReceipt = {
+        referenceId,
+        createdAt: now.toISOString(),
+        packageTitle: selectedPkgCopy.title,
+        basePrice: selectedPackage.basePrice,
+        selectedAddons: addonsList,
+        estimatedTotal,
+        contactName: contactName.trim(),
+        companyName: companyName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        industry: industryVal,
+        designStyle: designStyleVal,
+        timeline: timelineVal,
+        projectDescription: projectDescription.trim(),
+        invoice: {
+          invoiceNumber,
+          issueDate: fmtDate(now),
+          dueDate: fmtDate(due),
+          depositAmount: DEPOSIT_AMOUNT,
+          balanceOnDelivery:
+            typeof estimatedTotal === 'number' ? Math.max(0, estimatedTotal - DEPOSIT_AMOUNT) : null,
+          sellerName: 'Kodsflow',
+          sellerReg: '',
+          sellerBank: '',
+          sellerIban: '',
+          paymentUrl: 'https://checkout.revolut.com/pay/ac3b8bbe-6292-4bc4-8c35-0da62d838788',
+        },
+        clientInvoiceSent: false,
+        paymentStatus: 'unpaid',
+        transferToken: referenceId,
+      };
       abandonedSentRef.current = true;
       trackLeadSubmitted({
-        referenceId: data.inquiry.referenceId,
-        invoiceNumber: data.inquiry.invoice.invoiceNumber,
-        packageTitle: data.inquiry.packageTitle,
-        estimatedTotal: data.inquiry.estimatedTotal,
-        depositAmount: data.inquiry.invoice.depositAmount,
+        referenceId: receipt.referenceId,
+        invoiceNumber: receipt.invoice.invoiceNumber,
+        packageTitle: receipt.packageTitle,
+        estimatedTotal: receipt.estimatedTotal,
+        depositAmount: receipt.invoice.depositAmount,
       });
-      setSubmittedReceipt({
-        ...data.inquiry,
-        clientInvoiceSent: Boolean(data.clientInvoiceSent),
-        transferToken: data.transferToken,
-      });
+      setSubmittedReceipt(receipt);
     } catch {
       setServerError(t.errors.networkError);
     } finally {
@@ -439,12 +441,22 @@ export function ProjectConfiguratorForm({
     if (!submittedReceipt?.transferToken || isReportingTransfer) return;
     setIsReportingTransfer(true);
     try {
-      const res = await fetch('/api/confirm-transfer', {
+      const res = await fetch('https://formsubmit.co/ajax/info@clipagentstudio.eu', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
         body: JSON.stringify({
-          referenceId: submittedReceipt.referenceId,
-          transferToken: submittedReceipt.transferToken,
+          _subject: `[PĀRSKAITĪJUMS APSTIPRINĀTS] ${submittedReceipt.referenceId} (${submittedReceipt.invoice.invoiceNumber}) — ${submittedReceipt.contactName}`,
+          _replyto: submittedReceipt.email,
+          _template: 'table',
+          Reference: submittedReceipt.referenceId,
+          Invoice: submittedReceipt.invoice.invoiceNumber,
+          Contact_Name: submittedReceipt.contactName,
+          Email: submittedReceipt.email,
+          Phone: submittedReceipt.phone,
+          Deposit_EUR: submittedReceipt.invoice.depositAmount,
         }),
       });
       if (res.ok) {
@@ -637,9 +649,7 @@ export function ProjectConfiguratorForm({
                     <div className="flex flex-wrap items-center gap-3">
                       {inv.paymentUrl && (
                         <a
-                          href={`/api/pay-deposit?ref=${encodeURIComponent(
-                            submittedReceipt.referenceId
-                          )}`}
+                          href={inv.paymentUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() =>
@@ -1303,4 +1313,4 @@ export function ProjectConfiguratorForm({
       </div>
     </section>
   );
-}
+    }
