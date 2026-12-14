@@ -43,11 +43,11 @@ export function Footer({ lang, onOpenCookieSettings }: FooterProps) {
         <div className="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-[#64748B]">
           <span>{bundle.footer.copyright}</span>
           <div className="flex flex-wrap items-center gap-4">
-            <a href="mailto:info@kodsflow.com" className="hover:text-[#CBD5E1] transition-colors">
-              info@kodsflow.com
-            </a>
+            <span>Freelancer Gints Damalts</span>
             <span aria-hidden="true">·</span>
-            <span>+371 20 000 000</span>
+            <a href="mailto:info@clipagentstudio.eu" className="hover:text-[#CBD5E1] transition-colors">
+              info@clipagentstudio.eu
+            </a>
             {onOpenCookieSettings && (
               <>
                 <span aria-hidden="true">·</span>
