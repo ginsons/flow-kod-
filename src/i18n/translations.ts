@@ -12,6 +12,16 @@ export function detectInitialLanguage(): Language {
   if (typeof window === 'undefined') return 'lv';
 
   try {
+    const params = new URLSearchParams(window.location.search);
+    const queryLang = params.get('lang')?.toLowerCase().trim();
+    if (queryLang === 'lv' || queryLang === 'en' || queryLang === 'ru') {
+      return queryLang;
+    }
+  } catch {
+    // Ignore URL parsing errors
+  }
+
+  try {
     const saved = window.localStorage.getItem('nordkods_lang');
     if (saved === 'lv' || saved === 'en' || saved === 'ru') {
       return saved;
